@@ -112,6 +112,33 @@ function freezeForm(data, send) {
       }),
   );
 }
+function freezeArchive(published, signal) {
+  const area = el("div");
+  const open = (name) => async () => {
+    area.replaceChildren(status("正在打开冻结报表 " + name + " …"));
+    try {
+      const { openFreeze } = await import("./freeze-report.js");
+      await openFreeze(area, name, signal);
+    } catch (error) {
+      if (!signal.aborted) area.replaceChildren(status(error.message, true));
+    }
+  };
+  return panel(
+    el("h2", {}, "已冻结报表"),
+    published.length
+      ? table(
+          "冻结批次列表",
+          ["批次名", "打开"],
+          published.map((name) => {
+            const buttonOpen = button("打开冻结报表 " + name);
+            buttonOpen.addEventListener("click", open(name));
+            return [name, buttonOpen];
+          }),
+        )
+      : el("p", { class: "muted" }, "尚未冻结批次；冻结后可在此打开当时的份额与到账快照。"),
+    area,
+  );
+}
 export async function show(root, signal) {
   const feedback = el("div", { "aria-live": "polite" }),
     content = el("div");
@@ -130,6 +157,7 @@ export async function show(root, signal) {
         ["救援费用合计", dashboard.dual.rescue],
       ]),
       freezeForm(dashboard, sender.send),
+      freezeArchive(dashboard.published ?? [], signal),
       ...queue.map((row) => reviewAction(row, cases.revision, cases.minute, sender.send)),
       table(
         "整改逾期",

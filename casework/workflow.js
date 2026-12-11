@@ -5,6 +5,7 @@ import { clone } from "./state.js";
 import { freeze } from "./report.js";
 import { postReceipt } from "./financial.js";
 import { sourceReview } from "../intake/triage.js";
+import { addLine, allocate, ensureOperation, getOperation, isSharedOperation } from "./operations.js";
 
 function actor(state, raw, capability) {
   const person = choose(departments, raw.actor, "办理部门");
@@ -112,22 +113,61 @@ function rescue(state, raw) {
   assertThat(record.assessment?.outcome === "substantiated", "assessment", "须先确认属实调查");
   assertThat(!record.rescue, "decision", "救援费用已经核定", 409);
   const amount = number(raw.amount, 0, 5000000, "救援费用");
+  const operationId = text(raw.operationId, "救援行动编号", 60);
+  const minutes = number(raw.minutes, 0, 10000, "救援时长");
   record.rescue = {
     department: item.name,
     amount,
-    operationId: text(raw.operationId, "救援行动编号", 60),
-    minutes: number(raw.minutes, 0, 10000, "救援时长"),
+    operationId,
+    minutes,
     minute: raw.minute,
     status: amount === 0 ? "not-invoiced" : "assessed",
     receipts: [],
   };
+  // 同一行动编号建立行动总账：本案核定金额作为一笔归属本案的实际支出登记，
+  // 之后其他案卷登记同一编号时只会新增自己的费用行，不会改写或重复本笔。
+  const operation = ensureOperation(state, operationId, raw.minute);
+  operation.minutes[record.id] = minutes;
+  operation.lines.push({
+    id: "OL" + String(state.nextLine++).padStart(4, "0"),
+    scope: "direct",
+    caseId: record.id,
+    label: "案卷 " + record.id + " 救援核定",
+    amount,
+    minute: raw.minute,
+    origin: "assessment",
+    department: item.name,
+  });
   return record;
+}
+function rescueLine(state, raw) {
+  const department = actor(state, raw, "rescue-line");
+  const line = addLine(state, raw, department);
+  const record = line.caseId ? getCase(state, line.caseId) : null;
+  return record ?? { id: null, stage: null, evidenceSeal: null, evidence: [] };
+}
+function allocateRescue(state, raw) {
+  const department = actor(state, raw, "allocate-rescue");
+  allocate(state, raw, department);
+  const firstId = raw.allocations?.[0]?.caseId;
+  return firstId && state.cases[firstId] ? state.cases[firstId] : { id: null, stage: null, evidenceSeal: null, evidence: [] };
 }
 function recommendation(state, raw) {
   const item = actor(state, raw, "recommend"),
     record = getCase(state, raw.id);
   phase(record, "dual");
   assertThat(record.fine && record.rescue, "dual", "行政处理与救援核算均须独立核定");
+  const operation = state.operations?.[record.rescue.operationId];
+  if (operation && isSharedOperation(state, operation)) {
+    const share = operation.shares[record.id];
+    assertThat(
+      share && record.rescue.amount === share.amount,
+      "allocation",
+      "共享救援行动的份额尚未由双方协调确定，确定后才能推进整改",
+      409,
+      { operationId: operation.id, caseId: record.id },
+    );
+  }
   record.remedy = {
     department: item.name,
     deadline: number(raw.deadline, raw.minute, 1440, "整改截止"),
@@ -212,6 +252,15 @@ const handlers = {
   assess,
   fine,
   cost: rescue,
+  rescueLine,
+  sharedLine: rescueLine,
+  addRescueLine: rescueLine,
+  registerSharedCost: rescueLine,
+  allocateRescue,
+  allocateShares: allocateRescue,
+  allocateShared: allocateRescue,
+  splitShares: allocateRescue,
+  shareRescue: allocateRescue,
   recommend: recommendation,
   remedy,
   verify: verifyRemedy,
@@ -236,6 +285,7 @@ export function apply(before, raw) {
     stage: record.stage,
     minute: raw.minute,
     actor: raw.actor,
+    operationId: raw.operationId ?? null,
     evidenceSeal: record.evidenceSeal,
     evidenceIds: record.evidence?.map((file) => file.id) ?? [],
     published: record.published?.name ?? null,

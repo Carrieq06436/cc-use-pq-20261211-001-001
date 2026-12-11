@@ -4,7 +4,7 @@ export const departments = {
     name: "属地执法",
     can: ["assess", "evidence", "fine", "remedy", "collect-fine"],
   },
-  rescue: { name: "救援核算", can: ["cost", "collect-rescue"] },
+  rescue: { name: "救援核算", can: ["cost", "collect-rescue", "rescue-line", "allocate-rescue"] },
   oversight: {
     name: "公益监督",
     can: ["recommend", "verify", "close", "publish"],
@@ -25,6 +25,8 @@ export const actions = {
   assess: "确认调查",
   fine: "核定行政处理",
   cost: "核定救援费用",
+  rescueLine: "登记行动费用明细",
+  allocateRescue: "确定共享行动份额",
   recommend: "发出整改要求",
   remedy: "登记整改进度",
   verify: "复查整改",

@@ -2,9 +2,27 @@ import { stages } from "../intake/catalog.js";
 import { choose, number } from "../intake/guards.js";
 import { classifySignal } from "../intake/triage.js";
 
-function summary(record) {
+function summary(record, full = true) {
   const fine = record.fine?.amount ?? null,
     rescue = record.rescue?.amount ?? null;
+  const rescueView = record.rescue
+    ? full
+      ? { ...record.rescue, receipts: [...record.rescue.receipts] }
+      : (() => {
+          const received = record.rescue.receipts.reduce((sum, row) => sum + row.amount, 0);
+          const { receipts, ...light } = record.rescue;
+          return { ...light, received, receiptCount: record.rescue.receipts.length };
+        })()
+    : null;
+  const fineView = record.fine
+    ? full
+      ? { ...record.fine, receipts: [...record.fine.receipts] }
+      : (() => {
+          const received = record.fine.receipts.reduce((sum, row) => sum + row.amount, 0);
+          const { receipts, ...light } = record.fine;
+          return { ...light, received, receiptCount: record.fine.receipts.length };
+        })()
+    : null;
   return {
     id: record.id,
     source: record.source,
@@ -20,8 +38,8 @@ function summary(record) {
     evidenceSeal: record.evidenceSeal,
     assessment: record.assessment ? { ...record.assessment } : null,
     investigation: record.investigation ? { ...record.investigation } : null,
-    fine: record.fine ? { ...record.fine, receipts: [...record.fine.receipts] } : null,
-    rescue: record.rescue ? { ...record.rescue, receipts: [...record.rescue.receipts] } : null,
+    fine: fineView,
+    rescue: rescueView,
     remedy: record.remedy ? { ...record.remedy, progress: [...record.remedy.progress] } : null,
     review: record.review ? { ...record.review } : null,
   };
@@ -31,14 +49,14 @@ export function list(state) {
     revision: state.revision,
     minute: state.minute,
     cases: Object.values(state.cases)
-      .map(summary)
+      .map((record) => summary(record, false))
       .sort((a, b) => b.created - a.created || b.id.localeCompare(a.id)),
   };
 }
 export function detail(state, id) {
   const record = choose(state.cases, id, "案卷");
   return {
-    ...summary(record),
+    ...summary(record, true),
     revision: state.revision,
     evidence: record.evidence.map(({ body, ...meta }) => meta),
     events: state.events.filter((row) => row.id === id),

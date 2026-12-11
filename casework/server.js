@@ -10,6 +10,7 @@ import { dashboard, exportDashboard, published, trend } from "./report.js";
 import { integrity, stageMovement } from "./integrity.js";
 import { search } from "./search.js";
 import { reconcile } from "./reconciliation.js";
+import { listOperations, operationDetail } from "./operations.js";
 
 function send(res, value, status = 200, type = "application/json", headers = {}) {
   res.writeHead(status, {
@@ -89,6 +90,12 @@ export function createApp(webRoot, dbPath = ":memory:") {
         );
       if (path === "/api/integrity") return send(res, integrity(state));
       if (path === "/api/reconciliation") return send(res, reconcile(state));
+      if (path === "/api/rescue-actions") return send(res, listOperations(state));
+      if (path === "/api/rescue-action")
+        return send(res, operationDetail(state, p.get("id") ?? ""));
+      if (path === "/api/shared-actions") return send(res, listOperations(state));
+      if (path === "/api/shared-action")
+        return send(res, operationDetail(state, p.get("id") ?? ""));
       if (path === "/api/stages")
         return send(res, {
           revision: state.revision,

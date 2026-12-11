@@ -3,14 +3,35 @@ import { get, query } from "./api.js";
 
 function resultBlock(data) {
   const failing = data.integrity.records.flatMap((record) => record.issues.map((issue) => [record.id, issue]));
+  const operations = data.operations?.operations ?? [];
+  const opIssues = data.operations?.issues ?? [];
   return [
     metrics([
       ["账本核对", data.consistent ? "一致" : "存在差异"],
       ["行政与救援核定", data.financial.assessed],
       ["已回收", data.financial.received],
       ["未回收", data.financial.balance],
+      ["共享行动", data.operations?.summary.shared ?? 0],
+      ["待分担金额", data.operations?.summary.pendingShared ?? 0],
       ["案卷校验失败", data.integrity.failed],
     ]),
+    table(
+      "共享行动分账核对（实际总成本对各案份额）",
+      ["行动编号", "状态", "关联案卷", "实际总成本", "逐案已核定", "待分担", "已到账", "未回收"],
+      operations.map((row) => [
+        row.id,
+        row.statusName,
+        row.caseIds.join("、"),
+        row.actualTotal,
+        row.assessed,
+        row.pendingShared,
+        row.received,
+        row.outstanding,
+      ]),
+    ),
+    opIssues.length
+      ? table("共享行动核对异常", ["问题"], opIssues.map((issue) => [issue]))
+      : status("共享行动的费用明细、各案份额与逐案核定金额能够对上，未发现同段支出重复计入。"),
     table(
       "双项责任逐案对照",
       ["案号", "风险点", "阶段", "行政核定", "行政到账", "救援核定", "救援到账", "未完成项"],

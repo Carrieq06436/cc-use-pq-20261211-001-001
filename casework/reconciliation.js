@@ -1,6 +1,7 @@
 import { departments, stages } from "../intake/catalog.js";
 import { integrity } from "./integrity.js";
 import { totals } from "./financial.js";
+import { listOperations } from "./operations.js";
 
 function casesByStage(state) {
   const counts = Object.fromEntries(Object.keys(stages).map((stage) => [stage, 0]));
@@ -49,12 +50,14 @@ function workload(state) {
 export function reconcile(state) {
   const money = totals(Object.values(state.cases)),
     audit = integrity(state),
-    stagesCount = casesByStage(state);
+    stagesCount = casesByStage(state),
+    operations = listOperations(state);
   const sum = Object.values(stagesCount).reduce((a, b) => a + b, 0);
   const mismatches = [];
   if (sum !== Object.keys(state.cases).length) mismatches.push("阶段案卷计数与案卷总数不符");
   if (money.received + money.balance !== money.assessed) mismatches.push("双项追偿到账与余额合计不符");
   if (audit.failed) mismatches.push("案卷证据或事件账本存在核验问题");
+  for (const issue of operations.issues) mismatches.push(issue);
   return {
     revision: state.revision,
     minute: state.minute,
@@ -64,6 +67,7 @@ export function reconcile(state) {
     accountability: accountability(state),
     workload: workload(state),
     financial: { ...money },
+    operations,
     integrity: audit,
   };
 }

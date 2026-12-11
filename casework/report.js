@@ -2,6 +2,7 @@ import { stages } from "../intake/catalog.js";
 import { assertThat, choose, number } from "../intake/guards.js";
 import { totals as financialTotals } from "./financial.js";
 import { classifySignal } from "../intake/triage.js";
+import { operationDetail } from "./operations.js";
 
 export function dashboard(state) {
   const all = Object.values(state.cases),
@@ -40,6 +41,7 @@ export function dashboard(state) {
       count: all.filter((row) => row.point === point).length,
       open: all.filter((row) => row.point === point && row.stage !== "closed").length,
     })),
+    published: Object.keys(state.published ?? {}),
   };
 }
 export function published(state, id) {
@@ -60,11 +62,18 @@ export function freeze(state, raw) {
       point: row.point,
       outcome: row.assessment?.outcome ?? null,
       fine: row.fine ? { amount: row.fine.amount, receipts: [...row.fine.receipts] } : null,
-      rescue: row.rescue ? { amount: row.rescue.amount, receipts: [...row.rescue.receipts] } : null,
+      rescue: row.rescue
+        ? {
+            amount: row.rescue.amount,
+            operationId: row.rescue.operationId ?? null,
+            receipts: [...row.rescue.receipts],
+          }
+        : null,
       deadline: row.remedy?.deadline ?? null,
       verified: row.remedy?.verified?.passed ?? null,
     }));
-  return (state.published[name] = { name, version, minute: at, records });
+  const operations = Object.values(state.operations ?? {}).map((op) => operationDetail(state, op.id));
+  return (state.published[name] = { name, version, minute: at, records, operations });
 }
 export function trend(state, options = {}) {
   const version = number(options.version ?? state.revision, 0, state.revision, "趋势版本");

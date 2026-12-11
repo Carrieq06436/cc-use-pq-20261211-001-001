@@ -27,6 +27,12 @@ test("Rollup 构建清单中的首次依赖确实不含其它岗位与重型明�
   }
   assert.equal(built.single.chunks.length, 1);
   assert.ok(built.split.initial.bytes < built.single.initial.bytes * 0.72);
+  const rescueChunk = built.split.chunks.find((row) => row.modules.includes("portal/rescue.js"));
+  const rescueActionChunk = built.split.chunks.find((row) => row.modules.includes("portal/rescue-action.js"));
+  assert.ok(rescueChunk, "救援核算岗位块必须存在");
+  assert.ok(rescueChunk.bytes <= 15 * 1024, "核算列表可选中时救援岗位脚本正文不得超过 15 KiB，实际 " + rescueChunk.bytes);
+  assert.ok(rescueActionChunk, "共享行动总账明细必须拆为展开时才加载的延迟块");
+  assert.ok(rescueChunk.deferred.includes(rescueActionChunk.path), "rescue 列表块应动态导入共享行动块");
   for (const mode of [built.split, built.single]) {
     const path = join(dir, mode.mode);
     assert.ok(
